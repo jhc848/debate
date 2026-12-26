@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>辩论赛计时系统 · 简约蓝白</title>
+<title>辩论管理大师</title>
 <style>
   :root{
     --blue-900:#0f2b46;
@@ -27,9 +27,11 @@
     color:var(--text);
     padding:14px;
     min-height:100vh;
+    display:flex;
+    flex-direction:column;
   }
 
-  .app{max-width:1180px;margin:0 auto;position:relative;}
+  .app{max-width:1180px;margin:0 auto;position:relative;flex:1;width:100%;}
 
   /* 设置齿轮 */
   .settings-btn{
@@ -55,7 +57,7 @@
   .settings-panel{
     background:var(--white);border-radius:22px;border:1px solid var(--line);
     box-shadow:0 30px 60px rgba(15,43,70,.30);
-    width:100%;max-width:780px;padding:20px 22px 24px;
+    width:100%;max-width:860px;padding:20px 22px 24px;
     animation:pop .22s ease-out;
   }
   @keyframes pop{from{opacity:0;transform:translateY(-12px) scale(.98);}to{opacity:1;transform:translateY(0) scale(1);}}
@@ -74,14 +76,45 @@
   .settings-col h4{font-size:.88rem;font-weight:800;color:var(--blue-700);margin-bottom:8px;letter-spacing:.05em;}
   .settings-col.neg h4{color:#a35a4a;}
   .settings-speaker{display:flex;align-items:center;gap:7px;margin-bottom:6px;}
-  .settings-speaker span{font-size:.72rem;font-weight:800;color:var(--blue-500);min-width:40px;letter-spacing:.05em;}
+  .settings-speaker span{font-size:.72rem;font-weight:800;color:var(--blue-500);min-width:48px;letter-spacing:.05em;}
   .settings-col.neg .settings-speaker span{color:#c06a58;}
   .settings-speaker .settings-input{padding:6px 8px;font-size:.88rem;}
   .settings-judges{display:grid;grid-template-columns:repeat(5,1fr);gap:9px;}
+  .settings-ais{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+
+  /* 环节顺序列表（设置面板内） */
+  .stage-order-list{display:flex;flex-direction:column;gap:6px;margin-top:6px;}
+  .stage-order-item{
+    display:flex;align-items:center;gap:8px;
+    background:var(--blue-100);border:1px solid var(--line);
+    border-radius:10px;padding:6px 10px;
+    font-size:.86rem;font-weight:700;color:var(--text);
+  }
+  .stage-order-item .ord{
+    width:22px;height:22px;border-radius:50%;
+    background:var(--blue-500);color:#fff;
+    display:flex;align-items:center;justify-content:center;
+    font-size:.72rem;font-weight:800;flex-shrink:0;
+  }
+  .stage-order-item .stage-name{flex:1;line-height:1.3;}
+  .stage-order-item .stage-name small{display:block;font-size:.68rem;font-weight:600;color:var(--text-soft);}
+  .stage-order-item .ord-actions{display:flex;gap:4px;flex-shrink:0;}
+  .stage-order-item .ord-btn{
+    border:1px solid var(--line);background:#fff;color:var(--blue-700);
+    border-radius:7px;width:26px;height:26px;font-size:.8rem;font-weight:800;
+    cursor:pointer;display:flex;align-items:center;justify-content:center;
+    transition:.12s;user-select:none;
+  }
+  .stage-order-item .ord-btn:hover{background:var(--blue-100);border-color:var(--blue-300);}
+  .stage-order-item .ord-btn:disabled{opacity:.3;cursor:not-allowed;}
+  .stage-order-item.free-type{border-color:var(--blue-300);}
+  .stage-order-item.free-type .ord{background:var(--blue-700);}
+  .stage-order-item.neg-type .ord{background:#c06a58;}
 
   @media (max-width:760px){
     .settings-cols{grid-template-columns:1fr;}
     .settings-judges{grid-template-columns:repeat(3,1fr);}
+    .settings-ais{grid-template-columns:1fr;}
     .settings-panel{padding:16px 14px 20px;}
   }
   @media (max-width:520px){.settings-judges{grid-template-columns:1fr 1fr;}}
@@ -139,6 +172,22 @@
   .neg .speaker-tag{color:#c06a58;}
   .speaker-name-display{flex:1;font-size:.92rem;font-weight:700;color:var(--text);word-break:break-word;min-height:1.2em;}
   .speaker-name-display.empty{color:#b0c4d9;font-weight:500;font-style:italic;}
+
+  /* 卡片内 AI 观察员 */
+  .ai-row{
+    margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);
+    display:flex;flex-direction:column;gap:5px;
+  }
+  .ai-row .ai-title{font-size:.64rem;letter-spacing:.16em;color:var(--text-soft);font-weight:700;}
+  .ai-item{
+    display:flex;align-items:center;gap:7px;
+    background:#f7fbff;border:1px solid var(--line);border-radius:9px;
+    padding:6px 9px;
+  }
+  .ai-tag{font-size:.68rem;font-weight:800;color:var(--blue-500);letter-spacing:.04em;min-width:44px;}
+  .neg .ai-tag{color:#c06a58;}
+  .ai-name-display{flex:1;font-size:.86rem;font-weight:700;color:var(--text);word-break:break-word;min-height:1.15em;}
+  .ai-name-display.empty{color:#b0c4d9;font-weight:500;font-style:italic;}
 
   /* 中间计时卡 */
   .center-card{
@@ -232,6 +281,17 @@
   .judge-name-display{flex:1;font-size:.88rem;font-weight:700;color:var(--text);word-break:break-word;min-height:1.2em;}
   .judge-name-display.empty{color:#b0c4d9;font-weight:500;font-style:italic;}
 
+  /* 页脚技术支持 */
+  .footer-tech{
+    text-align:center;
+    font-size:.78rem;
+    color:var(--text-soft);
+    letter-spacing:.08em;
+    margin-top:12px;
+    padding-bottom:6px;
+    font-weight:600;
+  }
+
   @media (max-width:900px){
     .main-grid{grid-template-columns:1fr;}
     .main-grid.free-mode{grid-template-columns:1fr;}
@@ -256,7 +316,7 @@
 <div class="settings-overlay" id="settingsOverlay">
   <div class="settings-panel">
     <h3>⚙️ 辩论设置</h3>
-    <div class="sub">修改辩题、双方观点、辩手与评委姓名，修改后立即生效。未填写项不会显示示例。</div>
+    <div class="sub">更便捷的功能设置</div>
 
     <div class="settings-group">
       <label>辩题</label>
@@ -275,6 +335,9 @@
         <div class="settings-speaker"><span>正2</span><input class="settings-input" id="setPos2" placeholder="姓名"></div>
         <div class="settings-speaker"><span>正3</span><input class="settings-input" id="setPos3" placeholder="姓名"></div>
         <div class="settings-speaker"><span>正4</span><input class="settings-input" id="setPos4" placeholder="姓名"></div>
+        <label style="display:block;font-size:.7rem;letter-spacing:.14em;color:var(--text-soft);font-weight:700;margin:10px 0 6px;">AI 观察员</label>
+        <div class="settings-speaker"><span>AI 1</span><input class="settings-input" id="setPosAI1" placeholder="姓名"></div>
+        <div class="settings-speaker"><span>AI 2</span><input class="settings-input" id="setPosAI2" placeholder="姓名"></div>
       </div>
 
       <div class="settings-col neg">
@@ -288,6 +351,9 @@
         <div class="settings-speaker"><span>反2</span><input class="settings-input" id="setNeg2" placeholder="姓名"></div>
         <div class="settings-speaker"><span>反3</span><input class="settings-input" id="setNeg3" placeholder="姓名"></div>
         <div class="settings-speaker"><span>反4</span><input class="settings-input" id="setNeg4" placeholder="姓名"></div>
+        <label style="display:block;font-size:.7rem;letter-spacing:.14em;color:var(--text-soft);font-weight:700;margin:10px 0 6px;">AI 观察员</label>
+        <div class="settings-speaker"><span>AI 1</span><input class="settings-input" id="setNegAI1" placeholder="姓名"></div>
+        <div class="settings-speaker"><span>AI 2</span><input class="settings-input" id="setNegAI2" placeholder="姓名"></div>
       </div>
     </div>
 
@@ -300,6 +366,12 @@
         <div class="settings-speaker"><span>评委4</span><input class="settings-input" id="setJudge4" placeholder="姓名"></div>
         <div class="settings-speaker"><span>评委5</span><input class="settings-input" id="setJudge5" placeholder="姓名"></div>
       </div>
+    </div>
+
+    <!-- 环节顺序调整模块 -->
+    <div class="settings-group" style="margin-top:14px;">
+      <label>环节顺序（可上下调整，自由辩论位置随之变化）</label>
+      <div class="stage-order-list" id="stageOrderList"></div>
     </div>
 
     <div class="close-row">
@@ -343,6 +415,13 @@
           <span class="speaker-tag">正4</span>
           <span class="speaker-name-display empty" id="pos4Display">未设置姓名</span>
         </div>
+      </div>
+
+      <!-- 正方 AI 观察员 -->
+      <div class="ai-row" id="posAiRow">
+        <div class="ai-title">AI 观 察 员</div>
+        <div class="ai-item"><span class="ai-tag">AI 1</span><span class="ai-name-display empty" id="posAI1Display">未设置姓名</span></div>
+        <div class="ai-item"><span class="ai-tag">AI 2</span><span class="ai-name-display empty" id="posAI2Display">未设置姓名</span></div>
       </div>
 
       <!-- 自由辩论：正方独立计时器（仅自由辩论显示） -->
@@ -410,6 +489,13 @@
         </div>
       </div>
 
+      <!-- 反方 AI 观察员 -->
+      <div class="ai-row" id="negAiRow">
+        <div class="ai-title">AI 观 察 员</div>
+        <div class="ai-item"><span class="ai-tag">AI 1</span><span class="ai-name-display empty" id="negAI1Display">未设置姓名</span></div>
+        <div class="ai-item"><span class="ai-tag">AI 2</span><span class="ai-name-display empty" id="negAI2Display">未设置姓名</span></div>
+      </div>
+
       <!-- 自由辩论：反方独立计时器（仅自由辩论显示） -->
       <div class="free-timer-area" id="negFreeArea">
         <div class="free-timer-wrap">
@@ -442,22 +528,28 @@
       <div class="judge-item"><span class="judge-label">评委5</span><span class="judge-name-display empty" id="judge5Display">未设置姓名</span></div>
     </div>
   </section>
+
+  <!-- 页脚技术支持 -->
+  <div class="footer-tech">JHC提供技术支持</div>
 </div>
 
 <script>
 (function(){
-  // ---------- 环节定义 ----------
-  const STAGES = [
-    { id:'pos1', side:'正方', index:'一辩', type:'normal', defaultTime:180, nameKey:'pos1', mode:'开篇立论' },
-    { id:'neg1', side:'反方', index:'一辩', type:'normal', defaultTime:180, nameKey:'neg1', mode:'开篇立论' },
-    { id:'pos2', side:'正方', index:'二辩', type:'normal', defaultTime:180, nameKey:'pos2', mode:'不破不立' },
-    { id:'neg2', side:'反方', index:'二辩', type:'normal', defaultTime:180, nameKey:'neg2', mode:'不破不立' },
-    { id:'pos3', side:'正方', index:'三辩', type:'normal', defaultTime:180, nameKey:'pos3', mode:'不破不立' },
-    { id:'neg3', side:'反方', index:'三辩', type:'normal', defaultTime:180, nameKey:'neg3', mode:'不破不立' },
-    { id:'free', side:'自由辩论', index:'', type:'free', defaultTime:240, nameKey:null, mode:'短兵相接' },
-    { id:'neg4', side:'反方', index:'四辩', type:'normal', defaultTime:180, nameKey:'neg4', mode:'一锤定音' },
-    { id:'pos4', side:'正方', index:'四辩', type:'normal', defaultTime:180, nameKey:'pos4', mode:'一锤定音' }
-  ];
+  // ---------- 环节定义（四辩 4 分钟 = 240 秒） ----------
+  const STAGE_DEFS = {
+    pos1: { id:'pos1', side:'正方', index:'一辩', type:'normal', defaultTime:180, nameKey:'pos1', mode:'开篇立论' },
+    neg1: { id:'neg1', side:'反方', index:'一辩', type:'normal', defaultTime:180, nameKey:'neg1', mode:'开篇立论' },
+    pos2: { id:'pos2', side:'正方', index:'二辩', type:'normal', defaultTime:180, nameKey:'pos2', mode:'不破不立' },
+    neg2: { id:'neg2', side:'反方', index:'二辩', type:'normal', defaultTime:180, nameKey:'neg2', mode:'不破不立' },
+    pos3: { id:'pos3', side:'正方', index:'三辩', type:'normal', defaultTime:180, nameKey:'pos3', mode:'不破不立' },
+    neg3: { id:'neg3', side:'反方', index:'三辩', type:'normal', defaultTime:180, nameKey:'neg3', mode:'不破不立' },
+    free: { id:'free', side:'自由辩论', index:'', type:'free', defaultTime:240, nameKey:null, mode:'短兵相接' },
+    neg4: { id:'neg4', side:'反方', index:'四辩', type:'normal', defaultTime:240, nameKey:'neg4', mode:'一锤定音' },
+    pos4: { id:'pos4', side:'正方', index:'四辩', type:'normal', defaultTime:240, nameKey:'pos4', mode:'一锤定音' }
+  };
+  // 当前顺序（可被设置面板修改）
+  let STAGE_ORDER = ['pos1','neg1','pos2','neg2','pos3','neg3','free','neg4','pos4'];
+  let STAGES = STAGE_ORDER.map(id => STAGE_DEFS[id]);
 
   // ---------- 主状态 ----------
   let currentIndex = 0;
@@ -522,6 +614,12 @@
     judge4: document.getElementById('judge4Display'),
     judge5: document.getElementById('judge5Display')
   };
+  const aiDisplays = {
+    posAI1: document.getElementById('posAI1Display'),
+    posAI2: document.getElementById('posAI2Display'),
+    negAI1: document.getElementById('negAI1Display'),
+    negAI2: document.getElementById('negAI2Display')
+  };
 
   const setTopic = document.getElementById('setTopic');
   const setPosIdea = document.getElementById('setPosIdea');
@@ -529,6 +627,12 @@
   const setPos = { pos1:document.getElementById('setPos1'), pos2:document.getElementById('setPos2'), pos3:document.getElementById('setPos3'), pos4:document.getElementById('setPos4') };
   const setNeg = { neg1:document.getElementById('setNeg1'), neg2:document.getElementById('setNeg2'), neg3:document.getElementById('setNeg3'), neg4:document.getElementById('setNeg4') };
   const setJudge = { judge1:document.getElementById('setJudge1'), judge2:document.getElementById('setJudge2'), judge3:document.getElementById('setJudge3'), judge4:document.getElementById('setJudge4'), judge5:document.getElementById('setJudge5') };
+  const setAI = {
+    posAI1: document.getElementById('setPosAI1'),
+    posAI2: document.getElementById('setPosAI2'),
+    negAI1: document.getElementById('setNegAI1'),
+    negAI2: document.getElementById('setNegAI2')
+  };
 
   let data = {
     topic:'',
@@ -536,7 +640,8 @@
     negIdea:'',
     pos:{ pos1:'', pos2:'', pos3:'', pos4:'' },
     neg:{ neg1:'', neg2:'', neg3:'', neg4:'' },
-    judge:{ judge1:'', judge2:'', judge3:'', judge4:'', judge5:'' }
+    judge:{ judge1:'', judge2:'', judge3:'', judge4:'', judge5:'' },
+    ai:{ posAI1:'', posAI2:'', negAI1:'', negAI2:'' }
   };
 
   // ---------- 工具 ----------
@@ -692,6 +797,9 @@
     Object.keys(data.judge).forEach(k => {
       if(judgeDisplays[k]) applyEmpty(judgeDisplays[k], data.judge[k], '未设置姓名');
     });
+    Object.keys(data.ai).forEach(k => {
+      if(aiDisplays[k]) applyEmpty(aiDisplays[k], data.ai[k], '未设置姓名');
+    });
 
     timerDisplay.textContent = fmt(timeLeft);
     timerMode.textContent = stage.mode || (stage.type === 'free' ? '短兵相接' : '正常辩论');
@@ -741,6 +849,60 @@
     }
   }
 
+  // ---------- 环节顺序渲染（设置面板内） ----------
+  const stageOrderListEl = document.getElementById('stageOrderList');
+
+  function stageShortLabel(stage){
+    if(stage.type === 'free') return '自由辩论';
+    return (stage.side === '正方' ? '正方' : '反方') + ' · ' + stage.index;
+  }
+
+  function renderStageOrder(){
+    stageOrderListEl.innerHTML = '';
+    STAGE_ORDER.forEach((id, idx) => {
+      const stage = STAGE_DEFS[id];
+      const item = document.createElement('div');
+      item.className = 'stage-order-item' +
+        (stage.type === 'free' ? ' free-type' : '') +
+        (stage.side === '反方' ? ' neg-type' : '');
+      item.innerHTML = `
+        <span class="ord">${idx + 1}</span>
+        <span class="stage-name">${stageShortLabel(stage)}<small>${stage.mode} · ${Math.floor(stage.defaultTime/60)}:${String(stage.defaultTime%60).padStart(2,'0')}</small></span>
+        <span class="ord-actions">
+          <button class="ord-btn" data-dir="up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
+          <button class="ord-btn" data-dir="down" data-idx="${idx}" ${idx === STAGE_ORDER.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+        </span>
+      `;
+      stageOrderListEl.appendChild(item);
+    });
+
+    stageOrderListEl.querySelectorAll('.ord-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const dir = btn.dataset.dir;
+        const idx = Number(btn.dataset.idx);
+        const target = dir === 'up' ? idx - 1 : idx + 1;
+        if(target < 0 || target >= STAGE_ORDER.length) return;
+        // 交换
+        const tmp = STAGE_ORDER[idx];
+        STAGE_ORDER[idx] = STAGE_ORDER[target];
+        STAGE_ORDER[target] = tmp;
+        // 重建 STAGES
+        STAGES = STAGE_ORDER.map(id => STAGE_DEFS[id]);
+        // 若当前环节索引受影响，重置到第一个环节（避免错位）
+        stopTimer();
+        currentIndex = 0;
+        timeLeft = STAGES[0].defaultTime;
+        // 关闭自由辩论模式（若当前不在自由辩论）
+        mainGrid.classList.remove('free-mode');
+        freeNextWrap.style.display = 'none';
+        stopFreeTimer('pos');
+        stopFreeTimer('neg');
+        refreshDisplay();
+        renderStageOrder();
+      });
+    });
+  }
+
   // ---------- 设置面板同步 ----------
   function syncSettingsFromData(){
     setTopic.value = data.topic;
@@ -749,6 +911,8 @@
     Object.keys(data.pos).forEach(k => { if(setPos[k]) setPos[k].value = data.pos[k]; });
     Object.keys(data.neg).forEach(k => { if(setNeg[k]) setNeg[k].value = data.neg[k]; });
     Object.keys(data.judge).forEach(k => { if(setJudge[k]) setJudge[k].value = data.judge[k]; });
+    Object.keys(data.ai).forEach(k => { if(setAI[k]) setAI[k].value = data.ai[k]; });
+    renderStageOrder();
   }
   function syncDataFromSettings(){
     data.topic = setTopic.value.trim();
@@ -757,6 +921,7 @@
     Object.keys(data.pos).forEach(k => { if(setPos[k]) data.pos[k] = setPos[k].value.trim(); });
     Object.keys(data.neg).forEach(k => { if(setNeg[k]) data.neg[k] = setNeg[k].value.trim(); });
     Object.keys(data.judge).forEach(k => { if(setJudge[k]) data.judge[k] = setJudge[k].value.trim(); });
+    Object.keys(data.ai).forEach(k => { if(setAI[k]) data.ai[k] = setAI[k].value.trim(); });
     refreshDisplay();
   }
 
@@ -773,6 +938,7 @@
   Object.values(setPos).concat(Object.values(setNeg)).forEach(input => { if(input) input.addEventListener('input', syncDataFromSettings); });
   [setPosIdea, setNegIdea, setTopic].forEach(el => { if(el) el.addEventListener('input', syncDataFromSettings); });
   Object.values(setJudge).forEach(input => { if(input) input.addEventListener('input', syncDataFromSettings); });
+  Object.values(setAI).forEach(input => { if(input) input.addEventListener('input', syncDataFromSettings); });
 
   // ---------- 主按钮事件 ----------
   startBtn.addEventListener('click', () => { if(timeLeft <= 0) resetTimer(); startTimer(); });
@@ -794,6 +960,7 @@
 
   // 初始化
   resetFreeTimersToDefault();
+  renderStageOrder();
   refreshDisplay();
 })();
 </script>
