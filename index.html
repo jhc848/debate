@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>辩论赛计时系统 · 简约蓝白</title>
+<style>
+  :root{
+    --blue-900:#0f2b46;
+    --blue-700:#1a4a7a;
+    --blue-500:#2f7cc4;
+    --blue-300:#9dc4e8;
+    --blue-100:#e8f1fb;
+    --line:#cdddee;
+    --white:#ffffff;
+    --text:#17324d;
+    --text-soft:#5a7a96;
+    --bg:#f4f8fd;
+    --shadow:0 10px 30px rgba(21,58,96,.10);
+    --radius:18px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    background:linear-gradient(180deg,#eef5fc 0%,#f8fbff 100%);
+    color:var(--text);
+    padding:14px;
+    min-height:100vh;
+  }
+
+  .app{max-width:1180px;margin:0 auto;position:relative;}
+
+  /* 设置齿轮 */
+  .settings-btn{
+    position:fixed;top:14px;right:14px;z-index:1001;
+    width:42px;height:42px;border-radius:50%;
+    border:1px solid var(--line);background:var(--white);
+    box-shadow:var(--shadow);cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    font-size:1.2rem;color:var(--blue-700);
+    transition:.2s;user-select:none;
+  }
+  .settings-btn:hover{background:var(--blue-100);border-color:var(--blue-300);transform:rotate(30deg);}
+  .settings-btn:active{transform:rotate(30deg) scale(.95);}
+
+  /* 设置面板 */
+  .settings-overlay{
+    position:fixed;inset:0;background:rgba(15,43,70,.35);
+    backdrop-filter:blur(3px);z-index:1000;
+    display:none;align-items:flex-start;justify-content:center;
+    padding:70px 16px 24px;overflow-y:auto;
+  }
+  .settings-overlay.open{display:flex;}
+  .settings-panel{
+    background:var(--white);border-radius:22px;border:1px solid var(--line);
+    box-shadow:0 30px 60px rgba(15,43,70,.30);
+    width:100%;max-width:780px;padding:20px 22px 24px;
+    animation:pop .22s ease-out;
+  }
+  @keyframes pop{from{opacity:0;transform:translateY(-12px) scale(.98);}to{opacity:1;transform:translateY(0) scale(1);}}
+  .settings-panel h3{font-size:1.1rem;font-weight:800;color:var(--blue-900);letter-spacing:.06em;margin-bottom:4px;display:flex;align-items:center;gap:8px;}
+  .settings-panel .sub{font-size:.78rem;color:var(--text-soft);margin-bottom:14px;}
+  .settings-panel .close-row{display:flex;justify-content:flex-end;margin-top:16px;}
+  .close-btn{border:none;border-radius:12px;padding:9px 22px;font-size:.9rem;font-weight:800;background:var(--blue-500);color:#fff;cursor:pointer;box-shadow:0 4px 12px rgba(47,124,196,.30);transition:.15s;}
+  .close-btn:hover{background:var(--blue-700);}
+
+  .settings-group{margin-bottom:12px;}
+  .settings-group > label{display:block;font-size:.7rem;letter-spacing:.14em;color:var(--text-soft);font-weight:700;margin-bottom:5px;}
+  .settings-input{width:100%;font-size:.92rem;font-weight:600;color:var(--text);background:var(--blue-100);border:1px solid var(--line);border-radius:9px;padding:8px 10px;outline:none;transition:.15s;}
+  .settings-input:focus{background:#fff;border-color:var(--blue-500);box-shadow:0 0 0 3px rgba(47,124,196,.12);}
+
+  .settings-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  .settings-col h4{font-size:.88rem;font-weight:800;color:var(--blue-700);margin-bottom:8px;letter-spacing:.05em;}
+  .settings-col.neg h4{color:#a35a4a;}
+  .settings-speaker{display:flex;align-items:center;gap:7px;margin-bottom:6px;}
+  .settings-speaker span{font-size:.72rem;font-weight:800;color:var(--blue-500);min-width:40px;letter-spacing:.05em;}
+  .settings-col.neg .settings-speaker span{color:#c06a58;}
+  .settings-speaker .settings-input{padding:6px 8px;font-size:.88rem;}
+  .settings-judges{display:grid;grid-template-columns:repeat(5,1fr);gap:9px;}
+
+  @media (max-width:760px){
+    .settings-cols{grid-template-columns:1fr;}
+    .settings-judges{grid-template-columns:repeat(3,1fr);}
+    .settings-panel{padding:16px 14px 20px;}
+  }
+  @media (max-width:520px){.settings-judges{grid-template-columns:1fr 1fr;}}
+
+  /* 顶部辩题 */
+  .topic-bar{text-align:center;margin-bottom:12px;}
+  .topic-bar .label{display:inline-block;font-size:.7rem;letter-spacing:.22em;color:var(--blue-500);font-weight:700;margin-bottom:5px;}
+  .topic-display{
+    display:block;width:100%;max-width:800px;margin:0 auto;text-align:center;
+    font-size:1.25rem;font-weight:800;color:var(--blue-900);letter-spacing:.4px;
+    background:var(--white);border:2px solid var(--blue-300);border-radius:999px;
+    padding:9px 22px;box-shadow:var(--shadow);min-height:44px;line-height:1.35;
+  }
+  .topic-display.empty{color:#b0c4d9;font-weight:600;font-style:italic;}
+
+  /* 主区 */
+  .main-grid{
+    display:grid;grid-template-columns:1fr 1.1fr 1fr;gap:12px;align-items:stretch;
+  }
+  .main-grid.free-mode{grid-template-columns:1fr 1fr;}
+  .main-grid.free-mode .center-card{display:none;}
+
+  .card{
+    background:var(--white);border-radius:16px;border:1px solid var(--line);
+    box-shadow:var(--shadow);padding:12px 12px;display:flex;flex-direction:column;
+  }
+
+  .team-head{
+    display:flex;align-items:center;justify-content:center;gap:6px;
+    font-size:1.05rem;font-weight:800;letter-spacing:.06em;
+    padding-bottom:8px;border-bottom:1px solid var(--line);margin-bottom:10px;
+  }
+  .team-head .dot{width:8px;height:8px;border-radius:50%;}
+  .pos .dot{background:var(--blue-500);}
+  .neg .dot{background:#e08b7a;}
+  .pos .team-head{color:var(--blue-700);}
+  .neg .team-head{color:#a35a4a;}
+
+  .idea-row{margin-bottom:10px;}
+  .idea-row label{display:block;font-size:.68rem;letter-spacing:.14em;color:var(--text-soft);font-weight:700;margin-bottom:4px;}
+  .idea-display{
+    width:100%;font-size:.88rem;font-weight:600;color:var(--text);
+    background:var(--blue-100);border:1px solid var(--line);border-radius:9px;
+    padding:7px 9px;min-height:34px;line-height:1.35;word-break:break-word;
+  }
+  .idea-display.empty{color:#b0c4d9;font-weight:500;font-style:italic;}
+
+  .speakers{display:flex;flex-direction:column;gap:6px;flex:1;}
+  .speaker-row{
+    display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:10px;
+    border:1px solid var(--line);background:#fbfdff;transition:.15s;
+  }
+  .speaker-row.active{border-color:var(--blue-500);background:var(--blue-100);box-shadow:0 0 0 2px rgba(47,124,196,.10);}
+  .speaker-tag{font-size:.72rem;font-weight:800;color:var(--blue-500);letter-spacing:.05em;min-width:38px;}
+  .neg .speaker-tag{color:#c06a58;}
+  .speaker-name-display{flex:1;font-size:.92rem;font-weight:700;color:var(--text);word-break:break-word;min-height:1.2em;}
+  .speaker-name-display.empty{color:#b0c4d9;font-weight:500;font-style:italic;}
+
+  /* 中间计时卡 */
+  .center-card{
+    background:linear-gradient(180deg,#ffffff 0%,#f2f8ff 100%);
+    display:flex;flex-direction:column;justify-content:center;gap:10px;
+  }
+
+  .now-speaking{text-align:center;padding:4px 4px 0;}
+  .now-title{font-size:.68rem;letter-spacing:.2em;color:var(--blue-500);font-weight:700;margin-bottom:5px;}
+  .now-info{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;}
+  .now-side{font-size:.9rem;font-weight:800;padding:4px 12px;border-radius:999px;color:#fff;letter-spacing:.05em;}
+  .now-side.pos{background:var(--blue-500);}
+  .now-side.neg{background:#d98472;}
+  .now-index{font-size:.9rem;font-weight:800;color:var(--blue-700);background:var(--blue-100);padding:4px 10px;border-radius:999px;border:1px solid var(--line);}
+  .now-name{font-size:1.3rem;font-weight:900;color:var(--blue-900);letter-spacing:.03em;line-height:1.2;margin-top:6px;min-height:1.5em;}
+  .now-name::before{content:"“";color:var(--blue-300);font-weight:700;}
+  .now-name::after{content:"”";color:var(--blue-300);font-weight:700;}
+  .now-name.empty{color:#b0c4d9;font-weight:600;font-style:italic;}
+
+  .timer-wrap{
+    background:var(--blue-900);border-radius:16px;padding:14px 8px 12px;text-align:center;
+    box-shadow:inset 0 4px 14px rgba(0,0,0,.35),0 8px 20px rgba(15,43,70,.25);
+  }
+  .timer-digits{font-size:3.2rem;font-weight:900;font-variant-numeric:tabular-nums;color:#eaf4ff;letter-spacing:4px;line-height:1;text-shadow:0 0 18px rgba(120,180,240,.6);}
+  .timer-mode{margin-top:6px;font-size:.72rem;letter-spacing:.18em;color:var(--blue-300);font-weight:700;}
+
+  .controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .btn{border:none;border-radius:10px;padding:9px 8px;font-size:.85rem;font-weight:800;letter-spacing:.04em;cursor:pointer;transition:.12s;box-shadow:0 3px 8px rgba(21,58,96,.12);}
+  .btn:active{transform:translateY(2px);box-shadow:0 1px 4px rgba(21,58,96,.12);}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none;}
+  .btn-primary{background:var(--blue-500);color:#fff;}
+  .btn-primary:hover{background:var(--blue-700);}
+  .btn-ghost{background:var(--blue-100);color:var(--blue-700);border:1px solid var(--line);}
+  .btn-ghost:hover{background:#dbe9f7;}
+  .btn-warn{background:#fff3ee;color:#b05b48;border:1px solid #f0d3c9;}
+  .btn-warn:hover{background:#ffe9e1;}
+  .btn-reset{background:#fff;color:var(--text-soft);border:1px solid var(--line);}
+  .btn-reset:hover{background:#f4f8fd;color:var(--blue-700);}
+
+  /* 自由辩论：两侧独立计时器（仅在自由辩论模式显示） */
+  .free-timer-area{
+    display:none;flex-direction:column;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);
+  }
+  .main-grid.free-mode .free-timer-area{display:flex;}
+  .free-timer-wrap{
+    background:var(--blue-900);border-radius:14px;padding:10px 6px 8px;text-align:center;
+    box-shadow:inset 0 4px 14px rgba(0,0,0,.35),0 6px 16px rgba(15,43,70,.22);
+  }
+  .neg .free-timer-wrap{background:#5a2e24;box-shadow:inset 0 4px 14px rgba(0,0,0,.35),0 6px 16px rgba(90,46,36,.25);}
+  .free-timer-digits{
+    font-size:2.6rem;font-weight:900;font-variant-numeric:tabular-nums;
+    color:#eaf4ff;letter-spacing:3px;line-height:1;text-shadow:0 0 18px rgba(120,180,240,.6);
+  }
+  .neg .free-timer-digits{color:#ffeae4;text-shadow:0 0 18px rgba(240,150,130,.6);}
+  .free-timer-label{margin-top:5px;font-size:.66rem;letter-spacing:.18em;color:var(--blue-300);font-weight:700;}
+  .neg .free-timer-label{color:#f0c4b8;}
+
+  .free-controls{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+  .free-controls .btn{padding:8px 4px;font-size:.8rem;}
+  .btn-neg-primary{background:#c06a58;color:#fff;}
+  .btn-neg-primary:hover{background:#a35a4a;}
+  .btn-neg-ghost{background:#fff3ee;color:#b05b48;border:1px solid #f0d3c9;}
+  .btn-neg-ghost:hover{background:#ffe9e1;}
+
+  /* 自由辩论结束的“下一环节”按钮：位于评委席上方，仅自由辩论显示 */
+  .free-next-wrap{
+    display:none;
+    margin-top:14px;
+    text-align:center;
+  }
+  .main-grid.free-mode ~ .free-next-wrap{
+    display:block;
+  }
+  .free-next-btn{
+    border:none;border-radius:12px;padding:11px 40px;font-size:.95rem;font-weight:800;
+    background:var(--blue-500);color:#fff;cursor:pointer;
+    box-shadow:0 4px 14px rgba(47,124,196,.35);transition:.12s;letter-spacing:.06em;
+  }
+  .free-next-btn:hover{background:var(--blue-700);}
+  .free-next-btn:active{transform:translateY(2px);box-shadow:0 2px 6px rgba(47,124,196,.25);}
+
+  /* 评委席 */
+  .judges-card{
+    margin-top:14px;background:var(--white);border-radius:16px;
+    border:1px solid var(--line);box-shadow:var(--shadow);padding:12px 14px;
+  }
+  .judges-head{text-align:center;font-size:1rem;font-weight:800;color:var(--blue-700);letter-spacing:.08em;margin-bottom:10px;}
+  .judge-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:9px;}
+  .judge-item{display:flex;align-items:center;gap:7px;background:var(--blue-100);border:1px solid var(--line);border-radius:10px;padding:7px 9px;}
+  .judge-label{font-size:.72rem;font-weight:800;color:var(--blue-500);letter-spacing:.04em;min-width:42px;}
+  .judge-name-display{flex:1;font-size:.88rem;font-weight:700;color:var(--text);word-break:break-word;min-height:1.2em;}
+  .judge-name-display.empty{color:#b0c4d9;font-weight:500;font-style:italic;}
+
+  @media (max-width:900px){
+    .main-grid{grid-template-columns:1fr;}
+    .main-grid.free-mode{grid-template-columns:1fr;}
+    .timer-digits{font-size:2.8rem;letter-spacing:3px;}
+    .judge-grid{grid-template-columns:repeat(3,1fr);}
+  }
+  @media (max-width:600px){.judge-grid{grid-template-columns:1fr 1fr;}}
+  @media (max-width:520px){
+    body{padding:10px;}
+    .judge-grid{grid-template-columns:1fr;}
+    .topic-display{font-size:1rem;padding:9px 14px;}
+    .settings-btn{top:10px;right:10px;width:38px;height:38px;font-size:1.05rem;}
+  }
+</style>
+</head>
+<body>
+
+<!-- 设置齿轮 -->
+<button class="settings-btn" id="settingsBtn" title="设置">⚙️</button>
+
+<!-- 设置面板 -->
+<div class="settings-overlay" id="settingsOverlay">
+  <div class="settings-panel">
+    <h3>⚙️ 辩论设置</h3>
+    <div class="sub">修改辩题、双方观点、辩手与评委姓名，修改后立即生效。未填写项不会显示示例。</div>
+
+    <div class="settings-group">
+      <label>辩题</label>
+      <input class="settings-input" id="setTopic" placeholder="输入本场辩题…">
+    </div>
+
+    <div class="settings-cols">
+      <div class="settings-col pos">
+        <h4>正方</h4>
+        <div class="settings-group">
+          <label>核心观点</label>
+          <input class="settings-input" id="setPosIdea" placeholder="正方核心观点…">
+        </div>
+        <label style="display:block;font-size:.7rem;letter-spacing:.14em;color:var(--text-soft);font-weight:700;margin-bottom:6px;">辩手</label>
+        <div class="settings-speaker"><span>正1</span><input class="settings-input" id="setPos1" placeholder="姓名"></div>
+        <div class="settings-speaker"><span>正2</span><input class="settings-input" id="setPos2" placeholder="姓名"></div>
+        <div class="settings-speaker"><span>正3</span><input class="settings-input" id="setPos3" placeholder="姓名"></div>
+        <div class="settings-speaker"><span>正4</span><input class="settings-input" id="setPos4" placeholder="姓名"></div>
+      </div>
+
+      <div class="settings-col neg">
+        <h4>反方</h4>
+        <div class="settings-group">
+          <label>核心观点</label>
+          <input class="settings-input" id="setNegIdea" placeholder="反方核心观点…">
+        </div>
+        <label style="display:block;font-size:.7rem;letter-spacing:.14em;color:var(--text-soft);font-weight:700;margin-bottom:6px;">辩手</label>
+        <div class="settings-speaker"><span>反1</span><input class="settings-input" id="setNeg1" placeholder="姓名"></div>
+        <div class="settings-speaker"><span>反2</span><input class="settings-input" id="setNeg2" placeholder="姓名"></div>
+        <div class="settings-speaker"><span>反3</span><input class="settings-input" id="setNeg3" placeholder="姓名"></div>
+        <div class="settings-speaker"><span>反4</span><input class="settings-input" id="setNeg4" placeholder="姓名"></div>
+      </div>
+    </div>
+
+    <div class="settings-group" style="margin-top:12px;">
+      <label>评委席（5位）</label>
+      <div class="settings-judges">
+        <div class="settings-speaker"><span>评委1</span><input class="settings-input" id="setJudge1" placeholder="姓名"></div>
+        <div class="settings-speaker"><span>评委2</span><input class="settings-input" id="setJudge2" placeholder="姓名"></div>
+        <div class="settings-speaker"><span>评委3</span><input class="settings-input" id="setJudge3" placeholder="姓名"></div>
+        <div class="settings-speaker"><span>评委4</span><input class="settings-input" id="setJudge4" placeholder="姓名"></div>
+        <div class="settings-speaker"><span>评委5</span><input class="settings-input" id="setJudge5" placeholder="姓名"></div>
+      </div>
+    </div>
+
+    <div class="close-row">
+      <button class="close-btn" id="closeSettings">完成</button>
+    </div>
+  </div>
+</div>
+
+<div class="app">
+
+  <!-- 顶部辩题 -->
+  <div class="topic-bar">
+    <span class="label">辩 题</span>
+    <div class="topic-display empty" id="topicDisplay">未设置辩题</div>
+  </div>
+
+  <!-- 主区 -->
+  <div class="main-grid" id="mainGrid">
+
+    <!-- 左：正方卡片 -->
+    <section class="card pos" id="posCard">
+      <div class="team-head"><span class="dot"></span>正 方</div>
+      <div class="idea-row">
+        <label>核心观点</label>
+        <div class="idea-display empty" id="posIdeaDisplay">未设置观点</div>
+      </div>
+      <div class="speakers" id="posSpeakers">
+        <div class="speaker-row" data-stage="pos1">
+          <span class="speaker-tag">正1</span>
+          <span class="speaker-name-display empty" id="pos1Display">未设置姓名</span>
+        </div>
+        <div class="speaker-row" data-stage="pos2">
+          <span class="speaker-tag">正2</span>
+          <span class="speaker-name-display empty" id="pos2Display">未设置姓名</span>
+        </div>
+        <div class="speaker-row" data-stage="pos3">
+          <span class="speaker-tag">正3</span>
+          <span class="speaker-name-display empty" id="pos3Display">未设置姓名</span>
+        </div>
+        <div class="speaker-row" data-stage="pos4">
+          <span class="speaker-tag">正4</span>
+          <span class="speaker-name-display empty" id="pos4Display">未设置姓名</span>
+        </div>
+      </div>
+
+      <!-- 自由辩论：正方独立计时器（仅自由辩论显示） -->
+      <div class="free-timer-area" id="posFreeArea">
+        <div class="free-timer-wrap">
+          <div class="free-timer-digits" id="posFreeTimer">04:00</div>
+          <div class="free-timer-label">短兵相接</div>
+        </div>
+        <div class="free-controls">
+          <button class="btn btn-primary" id="posFreeStart">开始</button>
+          <button class="btn btn-ghost" id="posFreePause">暂停</button>
+          <button class="btn btn-reset" id="posFreeReset">重置</button>
+          <button class="btn btn-ghost" id="posFreeAdd">+10秒</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 中：计时卡 -->
+    <section class="card center-card" id="centerCard">
+      <div class="now-speaking">
+        <div class="now-title">正 在 发 言</div>
+        <div class="now-info">
+          <span class="now-side pos" id="nowSide">正方</span>
+          <span class="now-index" id="nowIndex">一辩</span>
+        </div>
+        <div class="now-name empty" id="nowName">未设置姓名</div>
+      </div>
+
+      <div class="timer-wrap">
+        <div class="timer-digits" id="timerDisplay">03:00</div>
+        <div class="timer-mode" id="timerMode">开篇立论</div>
+      </div>
+
+      <div class="controls">
+        <button class="btn btn-primary" id="startBtn">开始计时</button>
+        <button class="btn btn-ghost" id="pauseBtn">暂停</button>
+        <button class="btn btn-warn" id="nextBtn">下一环节</button>
+        <button class="btn btn-reset" id="resetBtn">重置计时</button>
+      </div>
+    </section>
+
+    <!-- 右：反方卡片 -->
+    <section class="card neg" id="negCard">
+      <div class="team-head"><span class="dot"></span>反 方</div>
+      <div class="idea-row">
+        <label>核心观点</label>
+        <div class="idea-display empty" id="negIdeaDisplay">未设置观点</div>
+      </div>
+      <div class="speakers" id="negSpeakers">
+        <div class="speaker-row" data-stage="neg1">
+          <span class="speaker-tag">反1</span>
+          <span class="speaker-name-display empty" id="neg1Display">未设置姓名</span>
+        </div>
+        <div class="speaker-row" data-stage="neg2">
+          <span class="speaker-tag">反2</span>
+          <span class="speaker-name-display empty" id="neg2Display">未设置姓名</span>
+        </div>
+        <div class="speaker-row" data-stage="neg3">
+          <span class="speaker-tag">反3</span>
+          <span class="speaker-name-display empty" id="neg3Display">未设置姓名</span>
+        </div>
+        <div class="speaker-row" data-stage="neg4">
+          <span class="speaker-tag">反4</span>
+          <span class="speaker-name-display empty" id="neg4Display">未设置姓名</span>
+        </div>
+      </div>
+
+      <!-- 自由辩论：反方独立计时器（仅自由辩论显示） -->
+      <div class="free-timer-area" id="negFreeArea">
+        <div class="free-timer-wrap">
+          <div class="free-timer-digits" id="negFreeTimer">04:00</div>
+          <div class="free-timer-label">短兵相接</div>
+        </div>
+        <div class="free-controls">
+          <button class="btn btn-neg-primary" id="negFreeStart">开始</button>
+          <button class="btn btn-neg-ghost" id="negFreePause">暂停</button>
+          <button class="btn btn-reset" id="negFreeReset">重置</button>
+          <button class="btn btn-neg-ghost" id="negFreeAdd">+10秒</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 自由辩论结束的“下一环节”按钮（评委席上方，仅自由辩论显示） -->
+  <div class="free-next-wrap" id="freeNextWrap">
+    <button class="free-next-btn" id="freeNextBtn">自由辩论结束 · 下一环节 →</button>
+  </div>
+
+  <!-- 评委席（5位） -->
+  <section class="judges-card">
+    <div class="judges-head">评 委 席</div>
+    <div class="judge-grid">
+      <div class="judge-item"><span class="judge-label">评委1</span><span class="judge-name-display empty" id="judge1Display">未设置姓名</span></div>
+      <div class="judge-item"><span class="judge-label">评委2</span><span class="judge-name-display empty" id="judge2Display">未设置姓名</span></div>
+      <div class="judge-item"><span class="judge-label">评委3</span><span class="judge-name-display empty" id="judge3Display">未设置姓名</span></div>
+      <div class="judge-item"><span class="judge-label">评委4</span><span class="judge-name-display empty" id="judge4Display">未设置姓名</span></div>
+      <div class="judge-item"><span class="judge-label">评委5</span><span class="judge-name-display empty" id="judge5Display">未设置姓名</span></div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function(){
+  // ---------- 环节定义 ----------
+  const STAGES = [
+    { id:'pos1', side:'正方', index:'一辩', type:'normal', defaultTime:180, nameKey:'pos1', mode:'开篇立论' },
+    { id:'neg1', side:'反方', index:'一辩', type:'normal', defaultTime:180, nameKey:'neg1', mode:'开篇立论' },
+    { id:'pos2', side:'正方', index:'二辩', type:'normal', defaultTime:180, nameKey:'pos2', mode:'不破不立' },
+    { id:'neg2', side:'反方', index:'二辩', type:'normal', defaultTime:180, nameKey:'neg2', mode:'不破不立' },
+    { id:'pos3', side:'正方', index:'三辩', type:'normal', defaultTime:180, nameKey:'pos3', mode:'不破不立' },
+    { id:'neg3', side:'反方', index:'三辩', type:'normal', defaultTime:180, nameKey:'neg3', mode:'不破不立' },
+    { id:'free', side:'自由辩论', index:'', type:'free', defaultTime:240, nameKey:null, mode:'短兵相接' },
+    { id:'neg4', side:'反方', index:'四辩', type:'normal', defaultTime:180, nameKey:'neg4', mode:'一锤定音' },
+    { id:'pos4', side:'正方', index:'四辩', type:'normal', defaultTime:180, nameKey:'pos4', mode:'一锤定音' }
+  ];
+
+  // ---------- 主状态 ----------
+  let currentIndex = 0;
+  let timeLeft = STAGES[0].defaultTime;
+  let interval = null;
+  let running = false;
+
+  // ---------- 自由辩论双计时器状态 ----------
+  const FREE_TIME = 240;
+  let posFreeTime = FREE_TIME;
+  let negFreeTime = FREE_TIME;
+  let posFreeInterval = null;
+  let negFreeInterval = null;
+  let posFreeRunning = false;
+  let negFreeRunning = false;
+
+  // ---------- DOM ----------
+  const mainGrid = document.getElementById('mainGrid');
+  const topicDisplay = document.getElementById('topicDisplay');
+  const posIdeaDisplay = document.getElementById('posIdeaDisplay');
+  const negIdeaDisplay = document.getElementById('negIdeaDisplay');
+  const timerDisplay = document.getElementById('timerDisplay');
+  const timerMode = document.getElementById('timerMode');
+  const nowSide = document.getElementById('nowSide');
+  const nowIndex = document.getElementById('nowIndex');
+  const nowName = document.getElementById('nowName');
+  const startBtn = document.getElementById('startBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const posRows = document.querySelectorAll('#posSpeakers .speaker-row');
+  const negRows = document.querySelectorAll('#negSpeakers .speaker-row');
+
+  const posFreeTimerEl = document.getElementById('posFreeTimer');
+  const negFreeTimerEl = document.getElementById('negFreeTimer');
+  const posFreeStart = document.getElementById('posFreeStart');
+  const posFreePause = document.getElementById('posFreePause');
+  const posFreeReset = document.getElementById('posFreeReset');
+  const posFreeAdd = document.getElementById('posFreeAdd');
+  const negFreeStart = document.getElementById('negFreeStart');
+  const negFreePause = document.getElementById('negFreePause');
+  const negFreeReset = document.getElementById('negFreeReset');
+  const negFreeAdd = document.getElementById('negFreeAdd');
+
+  const freeNextWrap = document.getElementById('freeNextWrap');
+  const freeNextBtn = document.getElementById('freeNextBtn');
+
+  const nameDisplays = {
+    pos1: document.getElementById('pos1Display'),
+    pos2: document.getElementById('pos2Display'),
+    pos3: document.getElementById('pos3Display'),
+    pos4: document.getElementById('pos4Display'),
+    neg1: document.getElementById('neg1Display'),
+    neg2: document.getElementById('neg2Display'),
+    neg3: document.getElementById('neg3Display'),
+    neg4: document.getElementById('neg4Display')
+  };
+  const judgeDisplays = {
+    judge1: document.getElementById('judge1Display'),
+    judge2: document.getElementById('judge2Display'),
+    judge3: document.getElementById('judge3Display'),
+    judge4: document.getElementById('judge4Display'),
+    judge5: document.getElementById('judge5Display')
+  };
+
+  const setTopic = document.getElementById('setTopic');
+  const setPosIdea = document.getElementById('setPosIdea');
+  const setNegIdea = document.getElementById('setNegIdea');
+  const setPos = { pos1:document.getElementById('setPos1'), pos2:document.getElementById('setPos2'), pos3:document.getElementById('setPos3'), pos4:document.getElementById('setPos4') };
+  const setNeg = { neg1:document.getElementById('setNeg1'), neg2:document.getElementById('setNeg2'), neg3:document.getElementById('setNeg3'), neg4:document.getElementById('setNeg4') };
+  const setJudge = { judge1:document.getElementById('setJudge1'), judge2:document.getElementById('setJudge2'), judge3:document.getElementById('setJudge3'), judge4:document.getElementById('setJudge4'), judge5:document.getElementById('setJudge5') };
+
+  let data = {
+    topic:'',
+    posIdea:'',
+    negIdea:'',
+    pos:{ pos1:'', pos2:'', pos3:'', pos4:'' },
+    neg:{ neg1:'', neg2:'', neg3:'', neg4:'' },
+    judge:{ judge1:'', judge2:'', judge3:'', judge4:'', judge5:'' }
+  };
+
+  // ---------- 工具 ----------
+  function fmt(sec){
+    const m = Math.floor(sec/60);
+    const s = sec%60;
+    return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+  }
+
+  function applyEmpty(el, text, placeholder){
+    if(text && text.trim()){
+      el.textContent = text;
+      el.classList.remove('empty');
+    } else {
+      el.textContent = placeholder;
+      el.classList.add('empty');
+    }
+  }
+
+  function getSpeakerName(stage){
+    if(stage.type === 'free') return '自由辩论';
+    const side = stage.side === '正方' ? 'pos' : 'neg';
+    const val = data[side][stage.nameKey];
+    return val && val.trim() ? val : '';
+  }
+
+  // ---------- 自由辩论计时器控制 ----------
+  function stopFreeTimer(side){
+    if(side === 'pos'){
+      if(posFreeInterval){ clearInterval(posFreeInterval); posFreeInterval = null; }
+      posFreeRunning = false;
+    } else {
+      if(negFreeInterval){ clearInterval(negFreeInterval); negFreeInterval = null; }
+      negFreeRunning = false;
+    }
+  }
+  function startFreeTimer(side){
+    if(side === 'pos'){
+      if(posFreeRunning || posFreeTime <= 0) return;
+      posFreeRunning = true;
+      posFreeInterval = setInterval(() => {
+        if(posFreeTime > 0){ posFreeTime--; updateFreeDisplay(); if(posFreeTime === 0) stopFreeTimer('pos'); }
+        else stopFreeTimer('pos');
+        updateFreeButtons();
+      }, 1000);
+    } else {
+      if(negFreeRunning || negFreeTime <= 0) return;
+      negFreeRunning = true;
+      negFreeInterval = setInterval(() => {
+        if(negFreeTime > 0){ negFreeTime--; updateFreeDisplay(); if(negFreeTime === 0) stopFreeTimer('neg'); }
+        else stopFreeTimer('neg');
+        updateFreeButtons();
+      }, 1000);
+    }
+    updateFreeButtons();
+  }
+  function pauseFreeTimer(side){
+    stopFreeTimer(side);
+    updateFreeButtons();
+  }
+  function resetFreeTimer(side){
+    stopFreeTimer(side);
+    if(side === 'pos') posFreeTime = FREE_TIME;
+    else negFreeTime = FREE_TIME;
+    updateFreeDisplay();
+    updateFreeButtons();
+  }
+  function addFreeTime(side, sec){
+    if(side === 'pos') posFreeTime += sec;
+    else negFreeTime += sec;
+    updateFreeDisplay();
+    updateFreeButtons();
+  }
+  function updateFreeDisplay(){
+    posFreeTimerEl.textContent = fmt(posFreeTime);
+    negFreeTimerEl.textContent = fmt(negFreeTime);
+  }
+  function updateFreeButtons(){
+    posFreeStart.disabled = posFreeRunning || posFreeTime <= 0;
+    posFreePause.disabled = !posFreeRunning;
+    posFreeReset.disabled = false;
+    posFreeAdd.disabled = false;
+    negFreeStart.disabled = negFreeRunning || negFreeTime <= 0;
+    negFreePause.disabled = !negFreeRunning;
+    negFreeReset.disabled = false;
+    negFreeAdd.disabled = false;
+  }
+  function resetFreeTimersToDefault(){
+    stopFreeTimer('pos');
+    stopFreeTimer('neg');
+    posFreeTime = FREE_TIME;
+    negFreeTime = FREE_TIME;
+    updateFreeDisplay();
+    updateFreeButtons();
+  }
+
+  // ---------- 主计时器控制 ----------
+  function stopTimer(){
+    if(interval){ clearInterval(interval); interval = null; }
+    running = false;
+    refreshDisplay();
+  }
+  function startTimer(){
+    if(running || timeLeft <= 0) return;
+    running = true;
+    interval = setInterval(() => {
+      if(timeLeft > 0){
+        timeLeft--;
+        refreshDisplay();
+        if(timeLeft === 0) stopTimer();
+      } else stopTimer();
+    }, 1000);
+    refreshDisplay();
+  }
+  function pauseTimer(){ if(running) stopTimer(); refreshDisplay(); }
+  function resetTimer(){ stopTimer(); timeLeft = STAGES[currentIndex].defaultTime; refreshDisplay(); }
+  function goToStage(index){
+    if(index < 0 || index >= STAGES.length) return;
+    stopTimer();
+    currentIndex = index;
+    timeLeft = STAGES[currentIndex].defaultTime;
+    const stage = STAGES[currentIndex];
+    if(stage.type === 'free'){
+      mainGrid.classList.add('free-mode');
+      resetFreeTimersToDefault();
+      freeNextWrap.style.display = 'block';
+    } else {
+      mainGrid.classList.remove('free-mode');
+      stopFreeTimer('pos');
+      stopFreeTimer('neg');
+      freeNextWrap.style.display = 'none';
+    }
+    refreshDisplay();
+  }
+  function nextStage(){
+    if(currentIndex < STAGES.length - 1) goToStage(currentIndex + 1);
+  }
+
+  // ---------- 刷新主显示 ----------
+  function refreshDisplay(){
+    const stage = STAGES[currentIndex];
+
+    applyEmpty(topicDisplay, data.topic, '未设置辩题');
+    applyEmpty(posIdeaDisplay, data.posIdea, '未设置观点');
+    applyEmpty(negIdeaDisplay, data.negIdea, '未设置观点');
+
+    Object.keys(data.pos).forEach(k => {
+      if(nameDisplays[k]) applyEmpty(nameDisplays[k], data.pos[k], '未设置姓名');
+    });
+    Object.keys(data.neg).forEach(k => {
+      if(nameDisplays[k]) applyEmpty(nameDisplays[k], data.neg[k], '未设置姓名');
+    });
+    Object.keys(data.judge).forEach(k => {
+      if(judgeDisplays[k]) applyEmpty(judgeDisplays[k], data.judge[k], '未设置姓名');
+    });
+
+    timerDisplay.textContent = fmt(timeLeft);
+    timerMode.textContent = stage.mode || (stage.type === 'free' ? '短兵相接' : '正常辩论');
+
+    nowSide.textContent = stage.side;
+    nowSide.className = 'now-side ' + (stage.side === '正方' ? 'pos' : stage.side === '反方' ? 'neg' : 'pos');
+    nowIndex.textContent = stage.type === 'free' ? '' : stage.index;
+    nowIndex.style.display = stage.type === 'free' ? 'none' : 'inline-block';
+
+    if(stage.type === 'free'){
+      nowName.textContent = '自由辩论';
+      nowName.classList.remove('empty');
+    } else {
+      const speaker = getSpeakerName(stage);
+      if(speaker){
+        nowName.textContent = speaker;
+        nowName.classList.remove('empty');
+      } else {
+        nowName.textContent = '未设置姓名';
+        nowName.classList.add('empty');
+      }
+    }
+
+    posRows.forEach(row => row.classList.remove('active'));
+    negRows.forEach(row => row.classList.remove('active'));
+    if(stage.id.startsWith('pos')){
+      const row = document.querySelector(`#posSpeakers .speaker-row[data-stage="${stage.id}"]`);
+      if(row) row.classList.add('active');
+    } else if(stage.id.startsWith('neg')){
+      const row = document.querySelector(`#negSpeakers .speaker-row[data-stage="${stage.id}"]`);
+      if(row) row.classList.add('active');
+    }
+
+    startBtn.disabled = running || timeLeft <= 0;
+    pauseBtn.disabled = !running;
+    resetBtn.disabled = false;
+    nextBtn.disabled = false;
+
+    if(stage.type === 'free'){
+      mainGrid.classList.add('free-mode');
+      freeNextWrap.style.display = 'block';
+      updateFreeDisplay();
+      updateFreeButtons();
+    } else {
+      mainGrid.classList.remove('free-mode');
+      freeNextWrap.style.display = 'none';
+    }
+  }
+
+  // ---------- 设置面板同步 ----------
+  function syncSettingsFromData(){
+    setTopic.value = data.topic;
+    setPosIdea.value = data.posIdea;
+    setNegIdea.value = data.negIdea;
+    Object.keys(data.pos).forEach(k => { if(setPos[k]) setPos[k].value = data.pos[k]; });
+    Object.keys(data.neg).forEach(k => { if(setNeg[k]) setNeg[k].value = data.neg[k]; });
+    Object.keys(data.judge).forEach(k => { if(setJudge[k]) setJudge[k].value = data.judge[k]; });
+  }
+  function syncDataFromSettings(){
+    data.topic = setTopic.value.trim();
+    data.posIdea = setPosIdea.value.trim();
+    data.negIdea = setNegIdea.value.trim();
+    Object.keys(data.pos).forEach(k => { if(setPos[k]) data.pos[k] = setPos[k].value.trim(); });
+    Object.keys(data.neg).forEach(k => { if(setNeg[k]) data.neg[k] = setNeg[k].value.trim(); });
+    Object.keys(data.judge).forEach(k => { if(setJudge[k]) data.judge[k] = setJudge[k].value.trim(); });
+    refreshDisplay();
+  }
+
+  const settingsBtn = document.getElementById('settingsBtn');
+  const settingsOverlay = document.getElementById('settingsOverlay');
+  const closeSettings = document.getElementById('closeSettings');
+  function openSettings(){ syncSettingsFromData(); settingsOverlay.classList.add('open'); }
+  function closeSettingsFn(){ settingsOverlay.classList.remove('open'); syncDataFromSettings(); }
+  settingsBtn.addEventListener('click', openSettings);
+  closeSettings.addEventListener('click', closeSettingsFn);
+  settingsOverlay.addEventListener('click', (e) => { if(e.target === settingsOverlay) closeSettingsFn(); });
+  document.addEventListener('keydown', (e) => { if(e.key === 'Escape' && settingsOverlay.classList.contains('open')) closeSettingsFn(); });
+
+  Object.values(setPos).concat(Object.values(setNeg)).forEach(input => { if(input) input.addEventListener('input', syncDataFromSettings); });
+  [setPosIdea, setNegIdea, setTopic].forEach(el => { if(el) el.addEventListener('input', syncDataFromSettings); });
+  Object.values(setJudge).forEach(input => { if(input) input.addEventListener('input', syncDataFromSettings); });
+
+  // ---------- 主按钮事件 ----------
+  startBtn.addEventListener('click', () => { if(timeLeft <= 0) resetTimer(); startTimer(); });
+  pauseBtn.addEventListener('click', pauseTimer);
+  resetBtn.addEventListener('click', resetTimer);
+  nextBtn.addEventListener('click', nextStage);
+
+  // 自由辩论按钮事件
+  posFreeStart.addEventListener('click', () => startFreeTimer('pos'));
+  posFreePause.addEventListener('click', () => pauseFreeTimer('pos'));
+  posFreeReset.addEventListener('click', () => resetFreeTimer('pos'));
+  posFreeAdd.addEventListener('click', () => addFreeTime('pos', 10));
+  negFreeStart.addEventListener('click', () => startFreeTimer('neg'));
+  negFreePause.addEventListener('click', () => pauseFreeTimer('neg'));
+  negFreeReset.addEventListener('click', () => resetFreeTimer('neg'));
+  negFreeAdd.addEventListener('click', () => addFreeTime('neg', 10));
+
+  freeNextBtn.addEventListener('click', nextStage);
+
+  // 初始化
+  resetFreeTimersToDefault();
+  refreshDisplay();
+})();
+</script>
+</body>
+</html>
