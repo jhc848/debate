@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>辩论管理大师</title>
+<title>辩论赛管理系统</title>
 <style>
   :root{
     --blue-900:#0f2b46;
@@ -111,10 +111,28 @@
   .stage-order-item.free-type .ord{background:var(--blue-700);}
   .stage-order-item.neg-type .ord{background:#c06a58;}
 
+  /* 音效试听模块 */
+  .sound-test-list{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px;}
+  .sound-test-item{
+    background:var(--blue-100);border:1px solid var(--line);
+    border-radius:12px;padding:10px 12px;
+    display:flex;flex-direction:column;gap:6px;
+  }
+  .sound-test-item .st-name{font-size:.86rem;font-weight:800;color:var(--blue-900);letter-spacing:.03em;}
+  .sound-test-item .st-desc{font-size:.7rem;font-weight:600;color:var(--text-soft);line-height:1.45;}
+  .sound-test-item .st-btn{
+    border:none;border-radius:9px;padding:8px 10px;font-size:.82rem;font-weight:800;
+    background:var(--blue-500);color:#fff;cursor:pointer;transition:.12s;
+    box-shadow:0 3px 8px rgba(47,124,196,.28);
+  }
+  .sound-test-item .st-btn:hover{background:var(--blue-700);}
+  .sound-test-item .st-btn:active{transform:translateY(2px);box-shadow:0 1px 4px rgba(47,124,196,.20);}
+
   @media (max-width:760px){
     .settings-cols{grid-template-columns:1fr;}
     .settings-judges{grid-template-columns:repeat(3,1fr);}
     .settings-ais{grid-template-columns:1fr;}
+    .sound-test-list{grid-template-columns:1fr;}
     .settings-panel{padding:16px 14px 20px;}
   }
   @media (max-width:520px){.settings-judges{grid-template-columns:1fr 1fr;}}
@@ -316,7 +334,7 @@
 <div class="settings-overlay" id="settingsOverlay">
   <div class="settings-panel">
     <h3>⚙️ 辩论设置</h3>
-    <div class="sub">更便捷的功能设置</div>
+    <div class="sub">更便捷的系统设置</div>
 
     <div class="settings-group">
       <label>辩题</label>
@@ -358,7 +376,7 @@
     </div>
 
     <div class="settings-group" style="margin-top:12px;">
-      <label>评委席（5位）</label>
+      <label>评委席</label>
       <div class="settings-judges">
         <div class="settings-speaker"><span>评委1</span><input class="settings-input" id="setJudge1" placeholder="姓名"></div>
         <div class="settings-speaker"><span>评委2</span><input class="settings-input" id="setJudge2" placeholder="姓名"></div>
@@ -370,8 +388,30 @@
 
     <!-- 环节顺序调整模块 -->
     <div class="settings-group" style="margin-top:14px;">
-      <label>环节顺序（可上下调整，自由辩论位置随之变化）</label>
+      <label>环节顺序（点击右侧箭头上下调整）</label>
       <div class="stage-order-list" id="stageOrderList"></div>
+    </div>
+
+    <!-- 音效试听模块 -->
+    <div class="settings-group" style="margin-top:14px;">
+      <label>音效试听（点击按钮播放对应场景的提示音）</label>
+      <div class="sound-test-list">
+        <div class="sound-test-item">
+          <div class="st-name">每分钟提醒</div>
+          <div class="st-desc">非自由辩论环节，每满一分钟时响 1 声</div>
+          <button class="st-btn" data-sound="minute">▶ 试听</button>
+        </div>
+        <div class="sound-test-item">
+          <div class="st-name">最后 30 秒提醒</div>
+          <div class="st-desc">剩余 30 秒时响 2 声</div>
+          <button class="st-btn" data-sound="final30">▶ 试听</button>
+        </div>
+        <div class="sound-test-item">
+          <div class="st-name">计时结束</div>
+          <div class="st-desc">计时归零时响 3 声</div>
+          <button class="st-btn" data-sound="end">▶ 试听</button>
+        </div>
+      </div>
     </div>
 
     <div class="close-row">
@@ -547,7 +587,6 @@
     neg4: { id:'neg4', side:'反方', index:'四辩', type:'normal', defaultTime:240, nameKey:'neg4', mode:'一锤定音' },
     pos4: { id:'pos4', side:'正方', index:'四辩', type:'normal', defaultTime:240, nameKey:'pos4', mode:'一锤定音' }
   };
-  // 当前顺序（可被设置面板修改）
   let STAGE_ORDER = ['pos1','neg1','pos2','neg2','pos3','neg3','free','neg4','pos4'];
   let STAGES = STAGE_ORDER.map(id => STAGE_DEFS[id]);
 
@@ -565,6 +604,64 @@
   let negFreeInterval = null;
   let posFreeRunning = false;
   let negFreeRunning = false;
+
+  // ---------- 声音提醒（Web Audio API，无外部文件） ----------
+  let audioCtx = null;
+  function ensureAudioCtx(){
+    if(!audioCtx){
+      try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      } catch(e){
+        audioCtx = null;
+      }
+    }
+    if(audioCtx && audioCtx.state === 'suspended'){
+      audioCtx.resume();
+    }
+    return audioCtx;
+  }
+  // type: 'minute' 每分钟1声 | 'final30' 最后30秒2声 | 'end' 计时结束3声（换音色）
+  function playBeep(type){
+    const ctx = ensureAudioCtx();
+    if(!ctx) return;
+    const now = ctx.currentTime;
+
+    let freqs, gap, dur, vol, wave;
+    if(type === 'minute'){
+      freqs = [1320];
+      gap = 0.0;
+      dur = 0.18;
+      vol = 0.55;
+      wave = 'triangle';
+    } else if(type === 'final30'){
+      freqs = [1320, 1320];
+      gap = 0.20;
+      dur = 0.16;
+      vol = 0.60;
+      wave = 'triangle';
+    } else { // 'end'
+      freqs = [1040, 880, 660];
+      gap = 0.16;
+      dur = 0.20;
+      vol = 0.65;
+      wave = 'square';
+    }
+
+    freqs.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = wave;
+      osc.frequency.value = freq;
+      const t0 = now + i * gap;
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    });
+  }
 
   // ---------- DOM ----------
   const mainGrid = document.getElementById('mainGrid');
@@ -668,7 +765,7 @@
     return val && val.trim() ? val : '';
   }
 
-  // ---------- 自由辩论计时器控制 ----------
+  // ---------- 自由辩论计时器控制（无声音提醒） ----------
   function stopFreeTimer(side){
     if(side === 'pos'){
       if(posFreeInterval){ clearInterval(posFreeInterval); posFreeInterval = null; }
@@ -738,7 +835,11 @@
     updateFreeButtons();
   }
 
-  // ---------- 主计时器控制 ----------
+  // ---------- 主计时器控制（带声音提醒） ----------
+  let lastMinuteBeeped = null;
+  let final30Beeped = false;
+  let endBeeped = false;
+
   function stopTimer(){
     if(interval){ clearInterval(interval); interval = null; }
     running = false;
@@ -746,10 +847,26 @@
   }
   function startTimer(){
     if(running || timeLeft <= 0) return;
+    ensureAudioCtx();
     running = true;
     interval = setInterval(() => {
       if(timeLeft > 0){
         timeLeft--;
+        const stage = STAGES[currentIndex];
+        if(stage.type !== 'free'){
+          if(timeLeft > 0 && timeLeft % 60 === 0 && timeLeft !== lastMinuteBeeped){
+            playBeep('minute');
+            lastMinuteBeeped = timeLeft;
+          }
+          if(timeLeft === 30 && !final30Beeped){
+            playBeep('final30');
+            final30Beeped = true;
+          }
+          if(timeLeft === 0 && !endBeeped){
+            playBeep('end');
+            endBeeped = true;
+          }
+        }
         refreshDisplay();
         if(timeLeft === 0) stopTimer();
       } else stopTimer();
@@ -757,12 +874,22 @@
     refreshDisplay();
   }
   function pauseTimer(){ if(running) stopTimer(); refreshDisplay(); }
-  function resetTimer(){ stopTimer(); timeLeft = STAGES[currentIndex].defaultTime; refreshDisplay(); }
+  function resetTimer(){
+    stopTimer();
+    timeLeft = STAGES[currentIndex].defaultTime;
+    lastMinuteBeeped = null;
+    final30Beeped = false;
+    endBeeped = false;
+    refreshDisplay();
+  }
   function goToStage(index){
     if(index < 0 || index >= STAGES.length) return;
     stopTimer();
     currentIndex = index;
     timeLeft = STAGES[currentIndex].defaultTime;
+    lastMinuteBeeped = null;
+    final30Beeped = false;
+    endBeeped = false;
     const stage = STAGES[currentIndex];
     if(stage.type === 'free'){
       mainGrid.classList.add('free-mode');
@@ -882,17 +1009,16 @@
         const idx = Number(btn.dataset.idx);
         const target = dir === 'up' ? idx - 1 : idx + 1;
         if(target < 0 || target >= STAGE_ORDER.length) return;
-        // 交换
         const tmp = STAGE_ORDER[idx];
         STAGE_ORDER[idx] = STAGE_ORDER[target];
         STAGE_ORDER[target] = tmp;
-        // 重建 STAGES
         STAGES = STAGE_ORDER.map(id => STAGE_DEFS[id]);
-        // 若当前环节索引受影响，重置到第一个环节（避免错位）
         stopTimer();
         currentIndex = 0;
         timeLeft = STAGES[0].defaultTime;
-        // 关闭自由辩论模式（若当前不在自由辩论）
+        lastMinuteBeeped = null;
+        final30Beeped = false;
+        endBeeped = false;
         mainGrid.classList.remove('free-mode');
         freeNextWrap.style.display = 'none';
         stopFreeTimer('pos');
@@ -902,6 +1028,14 @@
       });
     });
   }
+
+  // ---------- 音效试听按钮 ----------
+  document.querySelectorAll('.st-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const type = btn.dataset.sound;
+      playBeep(type);
+    });
+  });
 
   // ---------- 设置面板同步 ----------
   function syncSettingsFromData(){
