@@ -112,7 +112,7 @@
   .stage-order-item.neg-type .ord{background:#c06a58;}
 
   /* 音效试听模块 */
-  .sound-test-list{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px;}
+  .sound-test-list{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:8px;}
   .sound-test-item{
     background:var(--blue-100);border:1px solid var(--line);
     border-radius:12px;padding:10px 12px;
@@ -230,7 +230,11 @@
     box-shadow:inset 0 4px 14px rgba(0,0,0,.35),0 8px 20px rgba(15,43,70,.25);
   }
   .timer-digits{font-size:3.2rem;font-weight:900;font-variant-numeric:tabular-nums;color:#eaf4ff;letter-spacing:4px;line-height:1;text-shadow:0 0 18px rgba(120,180,240,.6);}
+  /* 加时状态：红色字体正数 */
+  .timer-digits.overtime{color:#ff6b6b;text-shadow:0 0 18px rgba(255,120,120,.75);}
+  .timer-wrap.overtime{background:#3a0f0f;box-shadow:inset 0 4px 14px rgba(0,0,0,.45),0 8px 20px rgba(90,20,20,.35);}
   .timer-mode{margin-top:6px;font-size:.72rem;letter-spacing:.18em;color:var(--blue-300);font-weight:700;}
+  .timer-wrap.overtime .timer-mode{color:#ffb3b3;}
 
   .controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
   .btn{border:none;border-radius:10px;padding:9px 8px;font-size:.85rem;font-weight:800;letter-spacing:.04em;cursor:pointer;transition:.12s;box-shadow:0 3px 8px rgba(21,58,96,.12);}
@@ -334,7 +338,7 @@
 <div class="settings-overlay" id="settingsOverlay">
   <div class="settings-panel">
     <h3>⚙️ 辩论设置</h3>
-    <div class="sub">更便捷的系统设置</div>
+    <div class="sub">更快！更强！更便捷！</div>
 
     <div class="settings-group">
       <label>辩题</label>
@@ -388,7 +392,7 @@
 
     <!-- 环节顺序调整模块 -->
     <div class="settings-group" style="margin-top:14px;">
-      <label>环节顺序（点击右侧箭头上下调整）</label>
+      <label>环节顺序（点击箭头上下调整）</label>
       <div class="stage-order-list" id="stageOrderList"></div>
     </div>
 
@@ -403,13 +407,18 @@
         </div>
         <div class="sound-test-item">
           <div class="st-name">最后 30 秒提醒</div>
-          <div class="st-desc">剩余 30 秒时响 2 声</div>
+          <div class="st-desc">非自由辩论环节，剩余 30 秒时响 2 声</div>
           <button class="st-btn" data-sound="final30">▶ 试听</button>
         </div>
         <div class="sound-test-item">
-          <div class="st-name">计时结束</div>
-          <div class="st-desc">计时归零时响 3 声</div>
+          <div class="st-name">倒计时结束</div>
+          <div class="st-desc">倒计时归零时响 3 声，同时进入红色加时</div>
           <button class="st-btn" data-sound="end">▶ 试听</button>
+        </div>
+        <div class="sound-test-item">
+          <div class="st-name">加时结束铃声</div>
+          <div class="st-desc">红色加时 15 秒用完时，连续响铃 3 秒</div>
+          <button class="st-btn" data-sound="overtimeEnd">▶ 试听</button>
         </div>
       </div>
     </div>
@@ -490,7 +499,7 @@
         <div class="now-name empty" id="nowName">未设置姓名</div>
       </div>
 
-      <div class="timer-wrap">
+      <div class="timer-wrap" id="timerWrap">
         <div class="timer-digits" id="timerDisplay">03:00</div>
         <div class="timer-mode" id="timerMode">开篇立论</div>
       </div>
@@ -592,9 +601,12 @@
 
   // ---------- 主状态 ----------
   let currentIndex = 0;
-  let timeLeft = STAGES[0].defaultTime;
+  let timeLeft = STAGES[0].defaultTime;  // 倒计时剩余秒数
+  let overtimeLeft = 0;                  // 加时已过秒数（0~15）
+  let inOvertime = false;                // 是否处于加时状态
   let interval = null;
   let running = false;
+  const OVERTIME_MAX = 15;
 
   // ---------- 自由辩论双计时器状态 ----------
   const FREE_TIME = 240;
@@ -620,12 +632,41 @@
     }
     return audioCtx;
   }
-  // type: 'minute' 每分钟1声 | 'final30' 最后30秒2声 | 'end' 计时结束3声（换音色）
+  // 播放一次提示音
+  // type: 'minute' 每分钟1声 | 'final30' 最后30秒2声 | 'end' 倒计时结束3声 | 'overtimeEnd' 加时结束3秒铃声
   function playBeep(type){
     const ctx = ensureAudioCtx();
     if(!ctx) return;
-    const now = ctx.currentTime;
 
+    if(type === 'overtimeEnd'){
+      // 加时结束：3 秒的“铃声”效果（双音交替，类似电话铃声）
+      const now = ctx.currentTime;
+      const total = 3.0;       // 总时长 3 秒
+      const cycle = 0.5;       // 每轮 0.5 秒
+      const tones = [988, 1319]; // B5 / E6 双音
+      let t = now;
+      let idx = 0;
+      while(t < now + total){
+        const freq = tones[idx % tones.length];
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.value = freq;
+        const dur = 0.22;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.60, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + dur + 0.02);
+        t += cycle;
+        idx++;
+      }
+      return;
+    }
+
+    const now = ctx.currentTime;
     let freqs, gap, dur, vol, wave;
     if(type === 'minute'){
       freqs = [1320];
@@ -639,7 +680,7 @@
       dur = 0.16;
       vol = 0.60;
       wave = 'triangle';
-    } else { // 'end'
+    } else { // 'end' 倒计时归零
       freqs = [1040, 880, 660];
       gap = 0.16;
       dur = 0.20;
@@ -669,6 +710,7 @@
   const posIdeaDisplay = document.getElementById('posIdeaDisplay');
   const negIdeaDisplay = document.getElementById('negIdeaDisplay');
   const timerDisplay = document.getElementById('timerDisplay');
+  const timerWrap = document.getElementById('timerWrap');
   const timerMode = document.getElementById('timerMode');
   const nowSide = document.getElementById('nowSide');
   const nowIndex = document.getElementById('nowIndex');
@@ -835,10 +877,11 @@
     updateFreeButtons();
   }
 
-  // ---------- 主计时器控制（带声音提醒） ----------
+  // ---------- 主计时器控制（带声音提醒 + 加时） ----------
   let lastMinuteBeeped = null;
   let final30Beeped = false;
-  let endBeeped = false;
+  let endBeeped = false;       // 倒计时归零是否已响铃
+  let overtimeEndBeeped = false; // 加时结束是否已响铃
 
   function stopTimer(){
     if(interval){ clearInterval(interval); interval = null; }
@@ -846,7 +889,9 @@
     refreshDisplay();
   }
   function startTimer(){
-    if(running || timeLeft <= 0) return;
+    if(running) return;
+    if(timeLeft <= 0 && !inOvertime) return; // 完全结束不可再启动
+    if(inOvertime && overtimeLeft >= OVERTIME_MAX) return;
     ensureAudioCtx();
     running = true;
     interval = setInterval(() => {
@@ -854,22 +899,44 @@
         timeLeft--;
         const stage = STAGES[currentIndex];
         if(stage.type !== 'free'){
+          // 每分钟提醒
           if(timeLeft > 0 && timeLeft % 60 === 0 && timeLeft !== lastMinuteBeeped){
             playBeep('minute');
             lastMinuteBeeped = timeLeft;
           }
+          // 最后30秒
           if(timeLeft === 30 && !final30Beeped){
             playBeep('final30');
             final30Beeped = true;
           }
+          // 倒计时归零：响铃 + 进入加时
           if(timeLeft === 0 && !endBeeped){
             playBeep('end');
             endBeeped = true;
+            if(stage.type !== 'free'){
+              inOvertime = true;
+              overtimeLeft = 0;
+            }
           }
         }
         refreshDisplay();
-        if(timeLeft === 0) stopTimer();
-      } else stopTimer();
+      } else if(inOvertime){
+        // 加时阶段：正数 1..15
+        overtimeLeft++;
+        const stage = STAGES[currentIndex];
+        if(stage.type !== 'free'){
+          if(overtimeLeft >= OVERTIME_MAX && !overtimeEndBeeped){
+            playBeep('overtimeEnd');  // 3 秒铃声
+            overtimeEndBeeped = true;
+            stopTimer(); // 加时结束，停止计时
+            refreshDisplay();
+            return;
+          }
+        }
+        refreshDisplay();
+      } else {
+        stopTimer();
+      }
     }, 1000);
     refreshDisplay();
   }
@@ -877,9 +944,12 @@
   function resetTimer(){
     stopTimer();
     timeLeft = STAGES[currentIndex].defaultTime;
+    overtimeLeft = 0;
+    inOvertime = false;
     lastMinuteBeeped = null;
     final30Beeped = false;
     endBeeped = false;
+    overtimeEndBeeped = false;
     refreshDisplay();
   }
   function goToStage(index){
@@ -887,9 +957,12 @@
     stopTimer();
     currentIndex = index;
     timeLeft = STAGES[currentIndex].defaultTime;
+    overtimeLeft = 0;
+    inOvertime = false;
     lastMinuteBeeped = null;
     final30Beeped = false;
     endBeeped = false;
+    overtimeEndBeeped = false;
     const stage = STAGES[currentIndex];
     if(stage.type === 'free'){
       mainGrid.classList.add('free-mode');
@@ -928,8 +1001,18 @@
       if(aiDisplays[k]) applyEmpty(aiDisplays[k], data.ai[k], '未设置姓名');
     });
 
-    timerDisplay.textContent = fmt(timeLeft);
-    timerMode.textContent = stage.mode || (stage.type === 'free' ? '短兵相接' : '正常辩论');
+    // 计时显示：加时状态下红色正数
+    if(inOvertime){
+      timerDisplay.textContent = '+' + overtimeLeft + 's';
+      timerDisplay.classList.add('overtime');
+      timerWrap.classList.add('overtime');
+      timerMode.textContent = '加时（最后期限）';
+    } else {
+      timerDisplay.textContent = fmt(timeLeft);
+      timerDisplay.classList.remove('overtime');
+      timerWrap.classList.remove('overtime');
+      timerMode.textContent = stage.mode || (stage.type === 'free' ? '短兵相接' : '正常辩论');
+    }
 
     nowSide.textContent = stage.side;
     nowSide.className = 'now-side ' + (stage.side === '正方' ? 'pos' : stage.side === '反方' ? 'neg' : 'pos');
@@ -960,7 +1043,10 @@
       if(row) row.classList.add('active');
     }
 
-    startBtn.disabled = running || timeLeft <= 0;
+    // 按钮状态
+    startBtn.disabled = running ||
+      (timeLeft <= 0 && !inOvertime) ||
+      (inOvertime && overtimeLeft >= OVERTIME_MAX);
     pauseBtn.disabled = !running;
     resetBtn.disabled = false;
     nextBtn.disabled = false;
@@ -1016,9 +1102,12 @@
         stopTimer();
         currentIndex = 0;
         timeLeft = STAGES[0].defaultTime;
+        overtimeLeft = 0;
+        inOvertime = false;
         lastMinuteBeeped = null;
         final30Beeped = false;
         endBeeped = false;
+        overtimeEndBeeped = false;
         mainGrid.classList.remove('free-mode');
         freeNextWrap.style.display = 'none';
         stopFreeTimer('pos');
@@ -1075,7 +1164,10 @@
   Object.values(setAI).forEach(input => { if(input) input.addEventListener('input', syncDataFromSettings); });
 
   // ---------- 主按钮事件 ----------
-  startBtn.addEventListener('click', () => { if(timeLeft <= 0) resetTimer(); startTimer(); });
+  startBtn.addEventListener('click', () => {
+    if(timeLeft <= 0 && !inOvertime) resetTimer();
+    startTimer();
+  });
   pauseBtn.addEventListener('click', pauseTimer);
   resetBtn.addEventListener('click', resetTimer);
   nextBtn.addEventListener('click', nextStage);
